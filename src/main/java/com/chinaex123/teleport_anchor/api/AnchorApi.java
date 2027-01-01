@@ -20,5 +20,11 @@ public interface AnchorApi {
 
     TeleportRules rules();
 
+    default TeleportRules rules(ServerPlayer player, AnchorAddress destination) {
+        boolean crossDimension = !player.level().dimension().equals(destination.dimension());
+        double distance = crossDimension ? 0 : Math.sqrt(player.blockPosition().distSqr(destination.pos()));
+        return rules().costFor(distance, crossDimension);
+    }
+
     TeleportResult teleport(ServerPlayer player, AnchorAddress destination);
 }

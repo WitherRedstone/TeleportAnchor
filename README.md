@@ -1,25 +1,20 @@
+# Teleport Anchor（传送锚点）
 
-Installation information
-=======
+为游戏添加了一个来自原神中的可激活的传送锚点，方便玩家在基地、探索据点等地点之间快速往返。
 
-This template repository can be directly cloned to get you started with a new
-mod. Simply create a new repository cloned from this one, by following the
-instructions provided by [GitHub](https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-repository-from-a-template).
+## 主要功能
 
-Once you have your clone, simply open the repository in the IDE of your choice. The usual recommendation for an IDE is either IntelliJ IDEA or Eclipse.
+- 在已激活的锚点之间传送，支持跨维度旅行。
+- 目的地列表显示锚点的坐标、所在维度和距离，并可查看传送所需的经验。
+- 支持自动排序；点击排序按钮切换为手动排序后，可拖动列表条目调整顺序。
+- 锚点带有激活动画和粒子效果。
+- 兼容 Xaero 的小地图与世界地图，可显示锚点标记，并支持在世界地图上点击已激活的锚点进行传送。
 
-If at any point you are missing libraries in your IDE, or you've run into problems you can
-run `gradlew --refresh-dependencies` to refresh the local cache. `gradlew clean` to reset everything 
-{this does not affect your code} and then start the process again.
+## 使用方法
 
-Mapping Names:
-============
-By default, the MDK is configured to use the official mapping names from Mojang for methods and fields 
-in the Minecraft codebase. These names are covered by a specific license. All modders should be aware of this
-license. For the latest license text, refer to the mapping file itself, or the reference copy here:
-https://github.com/NeoForged/NeoForm/blob/main/Mojang.md
+1. 在需要往返的地点放置传送锚点，右键点击并等待激活完成。
+2. 激活至少两个锚点后，再次右键点击任意一个已激活的锚点，打开目的地列表。
+3. 选择想要前往的锚点，查看目的地信息与所需经验。
+4. 确保经验充足后，点击“传送”即可前往目标锚点。
 
-Additional Resources: 
-==========
-Community Documentation: https://docs.neoforged.net/  
-NeoForged Discord: https://discord.neoforged.net/
+安装 Xaero 的世界地图后，也可以打开地图，左键点击已激活的锚点标记进行传送。

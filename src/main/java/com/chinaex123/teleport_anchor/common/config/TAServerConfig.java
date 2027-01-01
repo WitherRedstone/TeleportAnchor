@@ -1,51 +1,76 @@
 package com.chinaex123.teleport_anchor.common.config;
 
+import com.chinaex123.teleport_anchor.api.AnchorAddress;
 import com.chinaex123.teleport_anchor.api.TeleportRules;
-
+import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 public final class TAServerConfig {
     public static final ModConfigSpec SPEC;
-    public static final ModConfigSpec.BooleanValue CONSUME_EXPERIENCE_POINTS;
-    public static final ModConfigSpec.IntValue EXPERIENCE_POINTS;
-    public static final ModConfigSpec.BooleanValue CONSUME_EXPERIENCE_LEVELS;
-    public static final ModConfigSpec.IntValue EXPERIENCE_LEVELS;
     public static final ModConfigSpec.BooleanValue ALLOW_CROSS_DIMENSION;
+    public static final ModConfigSpec.BooleanValue AUTOMATIC_CALCULATION;
+    public static final ModConfigSpec.BooleanValue AUTOMATIC_COST_USES_POINTS;
+    public static final ModConfigSpec.IntValue BLOCKS_PER_COST;
+    public static final ModConfigSpec.IntValue AUTOMATIC_COST;
+    public static final ModConfigSpec.IntValue CROSS_DIMENSION_COST;
+    public static final ModConfigSpec.IntValue EXPERIENCE_POINTS;
+    public static final ModConfigSpec.IntValue EXPERIENCE_LEVELS;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
 
         builder.comment("传送设置").push("Teleport settings");
-        CONSUME_EXPERIENCE_POINTS = builder
-                .comment("每次成功传送扣除原始经验值。")
-                .comment("Charge raw experience points for each successful teleport.")
-                .define("consumeExperiencePoints", false);
-        EXPERIENCE_POINTS = builder
-                .comment("每次成功传送扣除的原始经验值，仅在 consumeExperiencePoints 开启时生效。")
-                .comment("Raw experience points charged for each successful teleport. Only applies when consumeExperiencePoints is enabled.")
-                .defineInRange("experiencePoints", 100, 0, Integer.MAX_VALUE);
-        CONSUME_EXPERIENCE_LEVELS = builder
-                .comment("每次成功传送扣除经验等级。")
-                .comment("Charge experience levels for each successful teleport.")
-                .define("consumeExperienceLevels", false);
-        EXPERIENCE_LEVELS = builder
-                .comment("每次成功传送扣除的经验等级，仅在 consumeExperienceLevels 开启时生效。")
-                .comment("Experience levels charged for each successful teleport. Only applies when consumeExperienceLevels is enabled.")
-                .defineInRange("experienceLevels", 0, 0, Integer.MAX_VALUE);
         ALLOW_CROSS_DIMENSION = builder
-                .comment("允许传送到其他维度的传送锚点。")
-                .comment("Allow teleporting to anchors in other dimensions.")
+                .comment("是否允许跨维度传送。")
+                .comment("Allow teleporting between dimensions.")
                 .define("allowCrossDimension", true);
+
+        AUTOMATIC_CALCULATION = builder
+                .comment("是否自动计算传送消耗。开启时使用距离和跨维度费用；关闭时使用下面的固定费用。")
+                .comment("Calculate travel costs automatically; false uses the fixed costs below.")
+                .define("automaticCalculation", true);
+        AUTOMATIC_COST_USES_POINTS = builder
+                .comment("自动计算的费用单位：true 为原始经验值，false 为经验等级。对同维度和跨维度费用均生效。")
+                .comment("Automatic cost unit: true = XP points, false = XP levels, for both travel types.")
+                .define("automaticCostUsesPoints", false);
+        BLOCKS_PER_COST = builder
+                .comment("自动计算时，同维度前 1000 格免费，超出部分每多少格收取一档费用。按玩家方块坐标到目标锚点的三维直线距离计算。",
+                        "仅对超出部分向上取整。例如默认 1000 格：0~1000 格免费，超过 1000~2000 格收 1 档，超过 2000~3000 格收 2 档。")
+                .comment("Blocks per automatic same-dimension cost unit after the first 1000 free blocks; round up only the excess distance.")
+                .defineInRange("blocksPerCost", 1000, 1, Integer.MAX_VALUE);
+        AUTOMATIC_COST = builder
+                .comment("自动计算时，同维度每档扣除的经验值或经验等级，单位由 automaticCostUsesPoints 决定。")
+                .comment("Points or levels charged per same-dimension distance unit. Zero makes this travel free.")
+                .defineInRange("automaticCost", 1, 0, Integer.MAX_VALUE);
+        CROSS_DIMENSION_COST = builder
+                .comment("自动计算时，跨维度每次传送扣除的经验值或经验等级，不按坐标距离计算，也不叠加同维度费用。")
+                .comment("Automatic cost per cross-dimension teleport, using the same selected XP unit; replaces distance cost.")
+                .defineInRange("crossDimensionCost", 3, 0, Integer.MAX_VALUE);
+
+        EXPERIENCE_POINTS = builder
+                .comment("关闭 [automaticCalculation] 时，每次成功传送扣除的固定原始经验值，0 为不扣除。无需其他开关。")
+                .comment("Fixed XP points per successful teleport when [automaticCalculation] is false.")
+                .defineInRange("experiencePoints", 100, 0, Integer.MAX_VALUE);
+        EXPERIENCE_LEVELS = builder
+                .comment("关闭 [automaticCalculation] 时，每次成功传送扣除的固定经验等级，0 为不扣除。",
+                        "固定经验值和固定等级可以同时生效：先扣等级，再扣经验值。只有成功传送才扣费。")
+                .comment("Fixed XP levels when [automaticCalculation] is false. Both fixed costs apply, levels first.")
+                .defineInRange("experienceLevels", 0, 0, Integer.MAX_VALUE);
         builder.pop();
 
         SPEC = builder.build();
     }
 
     public static TeleportRules rules() {
-        return new TeleportRules(
-                CONSUME_EXPERIENCE_POINTS.get() ? EXPERIENCE_POINTS.get() : 0,
-                CONSUME_EXPERIENCE_LEVELS.get() ? EXPERIENCE_LEVELS.get() : 0,
-                ALLOW_CROSS_DIMENSION.get());
+        return new TeleportRules(EXPERIENCE_POINTS.get(), EXPERIENCE_LEVELS.get(), ALLOW_CROSS_DIMENSION.get(),
+                AUTOMATIC_CALCULATION.get(), AUTOMATIC_COST_USES_POINTS.get(), BLOCKS_PER_COST.get(),
+                AUTOMATIC_COST.get(), CROSS_DIMENSION_COST.get());
+    }
+
+    public static TeleportRules rules(ServerPlayer player, AnchorAddress destination) {
+        boolean crossDimension = !player.level().dimension().equals(destination.dimension());
+        double distance = crossDimension ? 0 : Math.sqrt(player.blockPosition().distSqr(destination.pos()));
+        return rules().costFor(distance, crossDimension);
     }
 
     private TAServerConfig() {

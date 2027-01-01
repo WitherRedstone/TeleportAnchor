@@ -30,11 +30,8 @@ public final class TANetwork {
             buf -> new AnchorAddress(ResourceKey.create(Registries.DIMENSION, buf.readResourceLocation()),
                     buf.readBlockPos()));
 
-    private TANetwork() {
-    }
-
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("2");
+        var registrar = event.registrar("3");
         registrar.playToClient(AnchorMarkerUpdatePayload.TYPE, AnchorMarkerUpdatePayload.CODEC,
                 (payload, context) -> applyUpdates(payload));
         registrar.playToServer(AnchorTravelRequestPayload.TYPE, AnchorTravelRequestPayload.CODEC, (payload, context) -> {

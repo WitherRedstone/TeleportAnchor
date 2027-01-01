@@ -7,6 +7,7 @@ modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
 authors="ChinaEX123"
+logoFile="logo.png"
 description='''
 Adds a Teleport Anchor to the game, allowing you to teleport to it.
 '''
@@ -31,7 +32,7 @@ config="${mod_id}.mixins.json"
     ordering="NONE"
     side="BOTH"
 
-[[dependencies.teleport_anchor]]
+[[dependencies."${mod_id}"]]
     modId = "geckolib"
     type = "required"
     versionRange = "[4.9.6,)"

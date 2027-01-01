@@ -30,7 +30,7 @@ final class AnchorTravel {
         if (arrival == null || !index.isActive(destination) || !arrival.getWorldBorder().isWithinBounds(anchor)) {
             return TeleportResult.UNAVAILABLE;
         }
-        var rules = TAServerConfig.rules();
+        var rules = TAServerConfig.rules(player, destination);
         if (departure != arrival && !rules.allowCrossDimension()) {
             return TeleportResult.CROSS_DIMENSION;
         }
@@ -43,7 +43,8 @@ final class AnchorTravel {
         if (player.experienceLevel < levels) {
             return TeleportResult.NOT_ENOUGH_LEVELS;
         }
-        ExperienceBalance balance = ExperienceBalance.afterCost(player, levels, points);
+        AnchorExperience.Balance balance = AnchorExperience.afterCost(player.experienceLevel,
+                player.experienceProgress, points, levels);
         if (balance == null) {
             return TeleportResult.NOT_ENOUGH_POINTS;
         }
@@ -77,48 +78,6 @@ final class AnchorTravel {
         arrival.sendParticles(ParticleTypes.END_ROD, landing.x, landing.y + .9, landing.z, 23, .3, .48, .3, .04);
         arrival.playSound(null, anchor, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, .9F, 1.3F);
         return TeleportResult.SUCCESS;
-    }
-
-    private record ExperienceBalance(int level, float progress, int total) {
-        static ExperienceBalance afterCost(ServerPlayer player, int levels, int points) {
-            int level = player.experienceLevel - levels;
-            long capacity = pointsForNextLevel(level);
-            float progress = player.experienceProgress;
-            long remaining = Math.min(capacity - 1, Math.round(progress * (double) capacity)) - points;
-            while (remaining < 0 && level > 0) {
-                capacity = pointsForNextLevel(--level);
-                remaining += capacity;
-            }
-            if (remaining < 0) {
-                return null;
-            }
-            if (points != 0) {
-                progress = Math.min(Math.nextDown(1F), (float) ((double) remaining / capacity));
-            }
-            int total = level >= 32768 ? Integer.MAX_VALUE
-                    : (int) Math.min(Integer.MAX_VALUE, pointsAtLevel(level) + remaining);
-            return new ExperienceBalance(level, progress, total);
-        }
-
-        void apply(ServerPlayer player) {
-            player.setExperienceLevels(level);
-            player.experienceProgress = progress;
-            player.totalExperience = total;
-        }
-
-        private static long pointsForNextLevel(int level) {
-            if (level >= 30) {
-                return 9L * level - 158;
-            }
-            return level >= 15 ? 5L * level - 38 : 2L * level + 7;
-        }
-
-        private static long pointsAtLevel(long level) {
-            if (level >= 32) {
-                return (9 * level * level - 325 * level + 4440) / 2;
-            }
-            return level >= 17 ? (5 * level * level - 81 * level + 720) / 2 : level * (level + 6);
-        }
     }
 
     private static Vec3 findLanding(ServerLevel level, BlockPos anchor, ServerPlayer player) {

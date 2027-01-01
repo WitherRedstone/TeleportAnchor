@@ -17,6 +17,7 @@ import net.minecraft.world.level.Level;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 public final class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     private static final int PANEL_WIDTH = 304;
@@ -45,6 +46,7 @@ public final class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     private double dragOffsetY;
     private boolean dragging;
     private boolean awaitingReorder;
+    private Component travelHint;
 
     public AnchorScreen(AnchorMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -74,7 +76,8 @@ public final class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
                 () -> sendButton(AnchorMenu.SORT), true, SORT_WIDTH));
         sort.setTooltip(Tooltip.create(Component.translatable("gui.teleport_anchor.sort." + mode + ".tooltip")));
         travel = addRenderableWidget(footer(186, TRAVEL, "travel", () -> sendButton(selected), true));
-        travel.active = selected >= 0 && selected < menu.entries().size() && !awaitingReorder;
+        travelHint = null;
+        updateTravel();
         if (awaitingReorder) {
             children().stream().filter(Button.class::isInstance).map(Button.class::cast)
                     .forEach(button -> button.active = false);
@@ -104,6 +107,47 @@ public final class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     private void sendButton(int id) {
         if (id >= 0 && minecraft != null && minecraft.gameMode != null) {
             minecraft.gameMode.handleInventoryButtonClick(menu.containerId, id);
+        }
+    }
+
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        updateTravel();
+    }
+
+    private boolean hasCostQuote() {
+        return selected >= 0 && selected < menu.entries().size() && menu.selectedRow() == selected;
+    }
+
+    private Component costText() {
+        if (selected < 0) {
+            return Component.translatable("gui.teleport_anchor.cost.select");
+        }
+        if (!hasCostQuote()) {
+            return Component.translatable("gui.teleport_anchor.cost.loading");
+        }
+        int points = menu.experiencePoints();
+        int levels = menu.experienceLevels();
+        if (points > 0 && levels > 0) {
+            return Component.translatable("gui.teleport_anchor.cost.both", points, levels);
+        }
+        if (points > 0) {
+            return Component.translatable("gui.teleport_anchor.cost.points", points);
+        }
+        if (levels > 0) {
+            return Component.translatable("gui.teleport_anchor.cost.levels", levels);
+        }
+        return Component.translatable("gui.teleport_anchor.cost.free");
+    }
+
+    private void updateTravel() {
+        travel.active = hasCostQuote() && menu.canAfford() && !awaitingReorder;
+        Component hint = hasCostQuote() && !menu.canAfford()
+                ? Component.translatable("gui.teleport_anchor.cost.insufficient", costText()) : costText();
+        if (!hint.equals(travelHint)) {
+            travelHint = hint;
+            travel.setTooltip(Tooltip.create(hint));
         }
     }
 
@@ -224,7 +268,16 @@ public final class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         graphics.drawString(font, title, x + 43, y + 13, INK, false);
         Component from = Component.translatable("gui.teleport_anchor.source",
                 addressText(menu.source()), dimensionName(menu.source()));
-        graphics.drawString(font, font.plainSubstrByWidth(from.getString(), 216), x + 43, y + 30, MUTED, false);
+        if (menu.status() == 0) {
+            graphics.drawString(font, font.plainSubstrByWidth(from.getString(), 216), x + 43, y + 30, MUTED, false);
+        } else {
+            Component error = Component.translatable("gui.teleport_anchor.error." + menu.status());
+            graphics.drawString(font, font.plainSubstrByWidth(error.getString(), 246),
+                    x + 43, y + 30, 0xfff5a891, false);
+        }
+        int costColor = hasCostQuote() && !menu.canAfford() ? 0xfff5a891 : MUTED;
+        graphics.drawString(font, font.plainSubstrByWidth(costText().getString(), 276),
+                x + 14, y + 43, costColor, false);
         graphics.drawCenteredString(font, Component.literal((menu.page() + 1) + "/" + menu.pages()),
                 x + 57, y + 212, MUTED);
 
@@ -234,11 +287,6 @@ public final class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
                     x + 152, y + 131, INK);
         }
 
-        if (menu.status() != 0) {
-            Component error = Component.translatable("gui.teleport_anchor.error." + menu.status());
-            graphics.drawString(font, font.plainSubstrByWidth(error.getString(), 276),
-                    x + 14, y + 43, 0xfff5a891, false);
-        }
     }
 
     @Override
@@ -260,7 +308,21 @@ public final class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
 
     private static Component addressText(AnchorAddress address) {
         BlockPos pos = address.pos();
-        return Component.literal(pos.getX() + "  /  " + pos.getY() + "  /  " + pos.getZ());
+        return Component.literal(pos.getX() + " / " + pos.getY() + " / " + pos.getZ());
+    }
+
+    private Component distanceText(AnchorAddress address) {
+        if (!address.dimension().equals(menu.source().dimension())) {
+            return Component.translatable("gui.teleport_anchor.distance.cross_dimension");
+        }
+        BlockPos origin = minecraft != null && minecraft.player != null
+                ? minecraft.player.blockPosition() : menu.source().pos();
+        double distance = Math.sqrt(origin.distSqr(address.pos()));
+        if (distance >= 10000) {
+            return Component.translatable("gui.teleport_anchor.distance.kilometers",
+                    String.format(Locale.ROOT, "%.1f", distance / 1000));
+        }
+        return Component.translatable("gui.teleport_anchor.distance.blocks", (int) Math.ceil(distance));
     }
 
     private record Sprite(int u, int v, int width, int height, int stateHeight) {
@@ -288,12 +350,17 @@ public final class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
                     Component.translatable("gui.teleport_anchor.row", addressText(address), dimensionName(address)),
                     button -> {
                         selected = row;
-                        travel.active = true;
+                        sendButton(AnchorMenu.SELECT_BASE + row);
+                        updateTravel();
                     }, Button.DEFAULT_NARRATION);
             this.row = row;
             this.address = address;
-            dragHint = menu.manualSort()
-                    ? Tooltip.create(Component.translatable("gui.teleport_anchor.sort.drag_hint")) : null;
+            Component detail = Component.translatable("gui.teleport_anchor.row_distance",
+                    dimensionName(address), addressText(address), distanceText(address));
+            if (menu.manualSort()) {
+                detail = detail.copy().append("\n").append(Component.translatable("gui.teleport_anchor.sort.drag_hint"));
+            }
+            dragHint = Tooltip.create(detail);
             setTooltip(dragHint);
         }
 
@@ -310,9 +377,15 @@ public final class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
 
         private void drawDestination(GuiGraphics graphics, int x, int y, int state) {
             DESTINATION.draw(graphics, x, y, state);
-            graphics.drawString(font, addressText(address), x + 25, y + 7, INK, false);
-            String dimension = font.plainSubstrByWidth(dimensionName(address).getString(), 108);
-            graphics.drawString(font, dimension, x + 266 - font.width(dimension), y + 7, MUTED, false);
+            String dimension = font.plainSubstrByWidth(dimensionName(address).getString(), 54);
+            String distance = font.plainSubstrByWidth(distanceText(address).getString(), 65);
+            int distanceX = x + 266 - font.width(distance);
+            int coordinatesX = x + 25 + font.width(dimension) + 8;
+            String coordinates = font.plainSubstrByWidth(addressText(address).getString(),
+                    Math.max(0, distanceX - coordinatesX - 8));
+            graphics.drawString(font, dimension, x + 25, y + 7, MUTED, false);
+            graphics.drawString(font, coordinates, coordinatesX, y + 7, INK, false);
+            graphics.drawString(font, distance, distanceX, y + 7, MUTED, false);
         }
     }
 }

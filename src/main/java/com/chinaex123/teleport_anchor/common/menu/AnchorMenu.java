@@ -2,9 +2,11 @@ package com.chinaex123.teleport_anchor.common.menu;
 
 import com.chinaex123.teleport_anchor.api.AnchorAddress;
 import com.chinaex123.teleport_anchor.api.AnchorApi;
+import com.chinaex123.teleport_anchor.common.config.TAServerConfig;
 import com.chinaex123.teleport_anchor.common.init.TABlocks;
 import com.chinaex123.teleport_anchor.common.init.TAMenuTypes;
 import com.chinaex123.teleport_anchor.common.network.TANetwork;
+import com.chinaex123.teleport_anchor.common.util.AnchorExperience;
 import com.chinaex123.teleport_anchor.data.anchor.AnchorIndex;
 import com.chinaex123.teleport_anchor.data.anchor.AnchorSortData;
 import net.minecraft.core.BlockPos;
@@ -27,6 +29,7 @@ public final class AnchorMenu extends AbstractContainerMenu {
     public static final int PREVIOUS = 100;
     public static final int NEXT = 101;
     public static final int SORT = 102;
+    public static final int SELECT_BASE = 200;
 
     private static final Component TITLE = Component.translatable("gui.teleport_anchor.title");
     private final AnchorAddress source;
@@ -35,10 +38,15 @@ public final class AnchorMenu extends AbstractContainerMenu {
     private final int pages;
     private final int totalEntries;
     private final boolean manualSort;
+    private final ServerPlayer viewer;
     private final DataSlot status = DataSlot.standalone();
+    private final DataSlot selectedRow = DataSlot.standalone();
+    private final SyncedCost experiencePoints = new SyncedCost();
+    private final SyncedCost experienceLevels = new SyncedCost();
+    private final DataSlot affordable = DataSlot.standalone();
 
     private AnchorMenu(int id, AnchorAddress source, List<AnchorAddress> entries, int page, int pages,
-                       int totalEntries, boolean manualSort) {
+                       int totalEntries, boolean manualSort, ServerPlayer viewer) {
         super(TAMenuTypes.ANCHOR.get(), id);
         this.source = source;
         this.entries = entries;
@@ -46,7 +54,15 @@ public final class AnchorMenu extends AbstractContainerMenu {
         this.pages = pages;
         this.totalEntries = totalEntries;
         this.manualSort = manualSort;
+        this.viewer = viewer;
+        selectedRow.set(-1);
         addDataSlot(status);
+        addDataSlot(experiencePoints.low);
+        addDataSlot(experiencePoints.high);
+        addDataSlot(experienceLevels.low);
+        addDataSlot(experienceLevels.high);
+        addDataSlot(affordable);
+        addDataSlot(selectedRow);
     }
 
     public static AnchorMenu fromNetwork(int id, Inventory inventory, RegistryFriendlyByteBuf data) {
@@ -57,7 +73,7 @@ public final class AnchorMenu extends AbstractContainerMenu {
         boolean manualSort = data.readBoolean();
         List<AnchorAddress> entries = data.readCollection(ignored -> new java.util.ArrayList<>(PAGE_SIZE),
                 TANetwork.ADDRESS_CODEC::decode);
-        return new AnchorMenu(id, source, List.copyOf(entries), page, pages, totalEntries, manualSort);
+        return new AnchorMenu(id, source, List.copyOf(entries), page, pages, totalEntries, manualSort, null);
     }
 
     public static void open(ServerPlayer player, BlockPos pos, int requestedPage) {
@@ -75,7 +91,7 @@ public final class AnchorMenu extends AbstractContainerMenu {
                 Math.min(first + PAGE_SIZE, destinations.size())));
 
         player.openMenu(new SimpleMenuProvider((id, inventory, viewer) ->
-                new AnchorMenu(id, source, entries, page, pages, destinations.size(), manualSort), TITLE), data -> {
+                new AnchorMenu(id, source, entries, page, pages, destinations.size(), manualSort, player), TITLE), data -> {
             TANetwork.ADDRESS_CODEC.encode(data, source);
             data.writeVarInt(page);
             data.writeVarInt(pages);
@@ -113,6 +129,39 @@ public final class AnchorMenu extends AbstractContainerMenu {
         return status.get();
     }
 
+    public int selectedRow() {
+        return selectedRow.get();
+    }
+
+    public int experiencePoints() {
+        return experiencePoints.get();
+    }
+
+    public int experienceLevels() {
+        return experienceLevels.get();
+    }
+
+    public boolean canAfford() {
+        return affordable.get() != 0;
+    }
+
+    @Override
+    public void broadcastChanges() {
+        refreshCost();
+        super.broadcastChanges();
+    }
+
+    private void refreshCost() {
+        int selected = selectedRow.get();
+        if (viewer != null && selected >= 0 && selected < entries.size()) {
+            var rules = TAServerConfig.rules(viewer, entries.get(selected));
+            experiencePoints.set(rules.experiencePoints());
+            experienceLevels.set(rules.experienceLevels());
+            affordable.set(AnchorExperience.canAfford(viewer.experienceLevel, viewer.experienceProgress,
+                    rules.experiencePoints(), rules.experienceLevels()) ? 1 : 0);
+        }
+    }
+
     @Override
     public boolean stillValid(Player player) {
         return player.level().dimension().equals(source.dimension())
@@ -129,6 +178,12 @@ public final class AnchorMenu extends AbstractContainerMenu {
     public boolean clickMenuButton(Player player, int button) {
         if (!(player instanceof ServerPlayer serverPlayer) || !stillValid(player)) {
             return false;
+        }
+        if (button >= SELECT_BASE && button < SELECT_BASE + entries.size()) {
+            selectedRow.set(button - SELECT_BASE);
+            status.set(0);
+            broadcastChanges();
+            return true;
         }
         if (button == PREVIOUS && page > 0) {
             open(serverPlayer, source.pos(), page - 1);
@@ -149,6 +204,20 @@ public final class AnchorMenu extends AbstractContainerMenu {
         }
         status.set(AnchorApi.get().teleport(serverPlayer, entries.get(button)).ordinal());
         return true;
+    }
+
+    private static final class SyncedCost {
+        private final DataSlot low = DataSlot.standalone();
+        private final DataSlot high = DataSlot.standalone();
+
+        private int get() {
+            return (low.get() & 0xffff) | ((high.get() & 0xffff) << 16);
+        }
+
+        private void set(int value) {
+            low.set(value & 0xffff);
+            high.set(value >>> 16);
+        }
     }
 
     public void reorder(ServerPlayer player, int fromRow, int targetIndex) {
