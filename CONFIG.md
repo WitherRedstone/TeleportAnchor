@@ -54,3 +54,18 @@ crossDimensionCost = 3
 无需开启额外的经验消耗开关。同维度和跨维度都只扣除 100 经验值。固定经验值、固定等级均设为 0 时免费；两者都大于 0 时先扣等级，再从剩余经验中扣经验值。
 
 旧的 `consumeExperiencePoints` 和 `consumeExperienceLevels` 已删除。旧配置中的 `experiencePoints`、`experienceLevels` 和跨维度许可会保留，缺少的新配置会补上默认值。更新后请检查 `automaticCalculation`：需要固定费用时将它设为 `false`。
+
+## 锚点自然生成
+
+自然生成使用独立的 `["Anchor generation"]` 配置段：
+
+- `minimumDistance`：默认 `1000`，范围为 `1`～`2147483647`。新生成锚点与同维度所有已有锚点的水平直线距离至少达到此值，包含玩家放置和已激活的锚点。
+- `generationChance`：默认 `0.05`，范围为 `0`～`1`。主世界每个新生成区块只进行一次概率判定，`0.05` 表示有 `5%` 的概率尝试生成；设为 `0` 可关闭自然生成。
+
+概率判定通过后，仍需满足最小间距与地形条件，因此 `5%` 表示尝试概率，并不保证每 20 个区块生成一个锚点。锚点只在地表有完整的 `2×2×4` 空间、且下方有 `2×2` 坚实支撑时生成，初始为未激活状态。自然生成只发生在新生成的区块，不会补生成旧区块。
+
+```toml
+["Anchor generation"]
+minimumDistance = 1000
+generationChance = 0.05
+```

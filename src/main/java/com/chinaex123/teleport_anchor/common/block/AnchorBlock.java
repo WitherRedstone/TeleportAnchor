@@ -66,6 +66,10 @@ public final class AnchorBlock extends BaseEntityBlock {
 
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
+        return largeState();
+    }
+
+    public BlockState largeState() {
         return defaultBlockState().setValue(LARGE, true);
     }
 
@@ -102,7 +106,7 @@ public final class AnchorBlock extends BaseEntityBlock {
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos,
-                                                Player player, BlockHitResult hit) {
+                                               Player player, BlockHitResult hit) {
         if (level instanceof ServerLevel serverLevel && player instanceof ServerPlayer serverPlayer) {
             if (open) {
                 AnchorMenu.open(serverPlayer, pos, 0);

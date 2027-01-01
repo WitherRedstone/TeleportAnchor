@@ -14,6 +14,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.SavedData;
 
 import java.util.*;
@@ -79,6 +80,20 @@ public final class AnchorIndex extends SavedData {
     public boolean isActive(AnchorAddress address) {
         AnchorMarker marker = anchors.get(address);
         return marker != null && marker.active();
+    }
+
+    public boolean hasAnchorWithin(ResourceKey<Level> dimension, BlockPos pos, int minimumDistance) {
+        double minimumDistanceSquared = (double) minimumDistance * minimumDistance;
+        for (AnchorAddress address : anchors.keySet()) {
+            if (address.dimension().equals(dimension)) {
+                double dx = (double) address.pos().getX() - pos.getX();
+                double dz = (double) address.pos().getZ() - pos.getZ();
+                if (dx * dx + dz * dz < minimumDistanceSquared) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     public List<AnchorAddress> destinations(MinecraftServer server, AnchorAddress source) {

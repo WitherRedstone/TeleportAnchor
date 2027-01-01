@@ -15,6 +15,8 @@ public final class TAServerConfig {
     public static final ModConfigSpec.IntValue CROSS_DIMENSION_COST;
     public static final ModConfigSpec.IntValue EXPERIENCE_POINTS;
     public static final ModConfigSpec.IntValue EXPERIENCE_LEVELS;
+    public static final ModConfigSpec.IntValue GENERATION_MIN_DISTANCE;
+    public static final ModConfigSpec.DoubleValue GENERATION_CHANCE;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -56,6 +58,19 @@ public final class TAServerConfig {
                         "固定经验值和固定等级可以同时生效：先扣等级，再扣经验值。只有成功传送才扣费。")
                 .comment("Fixed XP levels when [automaticCalculation] is false. Both fixed costs apply, levels first.")
                 .defineInRange("experienceLevels", 0, 0, Integer.MAX_VALUE);
+        builder.pop();
+
+        builder.comment("锚点自然生成设置").push("Anchor generation");
+        GENERATION_MIN_DISTANCE = builder
+                .comment("自然生成锚点与同维度所有已有锚点的最小水平直线距离，包含玩家放置和已激活的锚点，必须大于 0。")
+                .comment("Minimum horizontal straight-line distance from every existing anchor in the same dimension, including player-placed and activated anchors. Must be greater than 0.")
+                .defineInRange("minimumDistance", 1000, 1, Integer.MAX_VALUE);
+        GENERATION_CHANCE = builder
+                .comment("主世界每个新生成区块只进行一次概率判定：默认 0.05 表示 5% 的生成尝试概率，0 为关闭。",
+                        "仅在地表有完整的 2×2×4 空间且下方有 2×2 坚实支撑时生成未激活锚点；不会补生成旧区块。")
+                .comment("One probability check per newly generated Overworld chunk: 0.05 means a 5% chance to attempt generation; 0 disables it.",
+                        "Generates an inactive anchor only on the surface with a full 2x2x4 space and 2x2 solid support below. Existing chunks are not retroactively populated.")
+                .defineInRange("generationChance", 0.05D, 0.0D, 1.0D);
         builder.pop();
 
         SPEC = builder.build();
