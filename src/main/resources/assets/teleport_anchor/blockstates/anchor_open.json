@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "teleport_anchor:block/anchor_open"
+    }
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "textures": {
+    "particle": "teleport_anchor:block/anchor_closed_particle"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "package": "com.chinaex123.teleport_anchor.common.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [],
+  "client": [
+    "client.GuiMapMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "overwrites": {
+    "requireAnnotations": true
+  }
+}
